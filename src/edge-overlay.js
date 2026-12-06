@@ -169,7 +169,7 @@ export function renderEdgeOverlay(viewer, camera, { width, height, color, lineWi
     const edges = part.edges?.geometry.attributes.position;
     if (edges) lists.push(edges.array);
     const eye = eyeWorld.clone().applyMatrix4(holder.matrixWorld.clone().invert());
-    lists.push(silhouetteSegments(part.mesh.geometry, eye));
+    lists.push(silhouetteSegments(part.baseGeometry ?? part.mesh.geometry, eye));
     for (const cap of part.caps || []) {
       // Caps hide what lies behind the cut face; their outlines are edges too.
       holder.add(new THREE.Mesh(cap.geometry, depth));

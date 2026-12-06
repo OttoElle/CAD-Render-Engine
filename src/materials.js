@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceMaps, mappingOf, TILE_MM, ROUGHNESS_MEAN } from './surface-textures.js';
 
 /**
  * Material library: a material (what the part is made of) and its surface
@@ -7,7 +8,8 @@ import * as THREE from 'three';
  * which the real-time view and the path tracer both understand; a surface's
  * params and colour override the material's. A surface's `finish` adds
  * machining marks: 'brushed' (straight lines) or 'turned' (circles around an
- * axis, as from a lathe).
+ * axis, as from a lathe). A surface's `texture` names the procedural
+ * texture laid onto it (see TEXTURE_KINDS in surface-textures.js).
  */
 export const MATERIAL_GROUPS = {
   metal: 'Metal',
@@ -17,11 +19,11 @@ export const MATERIAL_GROUPS = {
 
 /** Surfaces every metal can have, from machining. */
 const MACHINED = [
-  { id: 'satin', label: 'Satin', params: { roughness: 0.3 } },
+  { id: 'satin', label: 'Satin', params: { roughness: 0.3 }, texture: 'fine' },
   { id: 'polished', label: 'Polished', params: { roughness: 0.08 } },
-  { id: 'blasted', label: 'Bead-blasted', params: { roughness: 0.45 } },
-  { id: 'brushed', label: 'Brushed', params: { roughness: 0.3 }, finish: 'brushed' },
-  { id: 'turned', label: 'Turned', params: { roughness: 0.22 }, finish: 'turned' },
+  { id: 'blasted', label: 'Bead-blasted', params: { roughness: 0.45 }, texture: 'blasted' },
+  { id: 'brushed', label: 'Brushed', params: { roughness: 0.3 }, finish: 'brushed', texture: 'brushed' },
+  { id: 'turned', label: 'Turned', params: { roughness: 0.22 }, finish: 'turned', texture: 'turned' },
 ];
 
 const METAL = { metalness: 1, roughness: 0.3 };
@@ -48,6 +50,7 @@ export const MATERIALS = [
         label: 'Anodised',
         color: '#1b1c1f',
         params: { roughness: 0.36, clearcoat: 0.2, clearcoatRoughness: 0.25 },
+        texture: 'blasted',
       },
     ],
   },
@@ -59,9 +62,9 @@ export const MATERIALS = [
     params: METAL,
     surfaces: [
       ...MACHINED,
-      { id: 'ground', label: 'Ground', color: '#a3a6aa', params: { roughness: 0.2 }, finish: 'turned' },
-      { id: 'black-oxide', label: 'Black oxide', color: '#2c2d30', params: { roughness: 0.42 } },
-      { id: 'galvanised', label: 'Galvanised', color: '#b9bec4', params: { roughness: 0.5 } },
+      { id: 'ground', label: 'Ground', color: '#a3a6aa', params: { roughness: 0.2 }, finish: 'turned', texture: 'ground' },
+      { id: 'black-oxide', label: 'Black oxide', color: '#2c2d30', params: { roughness: 0.42 }, texture: 'fine' },
+      { id: 'galvanised', label: 'Galvanised', color: '#b9bec4', params: { roughness: 0.5 }, texture: 'blasted' },
       { id: 'chrome', label: 'Chrome-plated', color: '#d4d6d9', params: { roughness: 0.03 } },
     ],
   },
@@ -71,7 +74,7 @@ export const MATERIALS = [
     label: 'Stainless steel',
     color: '#c6c8cb',
     params: METAL,
-    surfaces: [...MACHINED, { id: 'ground', label: 'Ground', params: { roughness: 0.18 }, finish: 'turned' }],
+    surfaces: [...MACHINED, { id: 'ground', label: 'Ground', params: { roughness: 0.18 }, finish: 'turned', texture: 'ground' }],
   },
   {
     id: 'cast-iron',
@@ -79,7 +82,7 @@ export const MATERIALS = [
     label: 'Cast iron',
     color: '#6c6e71',
     params: METAL,
-    surfaces: [{ id: 'raw', label: 'Raw cast', params: { roughness: 0.62 } }, ...MACHINED],
+    surfaces: [{ id: 'raw', label: 'Raw cast', params: { roughness: 0.62 }, texture: 'cast' }, ...MACHINED],
   },
   { id: 'titanium', group: 'metal', label: 'Titanium', color: '#b5afa7', params: METAL, surfaces: MACHINED },
   { id: 'brass', group: 'metal', label: 'Brass', color: '#d8b56a', params: METAL, surfaces: MACHINED },
@@ -93,8 +96,9 @@ export const MATERIALS = [
     color: '#2b2d31',
     params: { metalness: 0, roughness: 0.42 },
     surfaces: [
-      { id: 'satin', label: 'Satin', params: { roughness: 0.42 } },
-      { id: 'matte', label: 'Matte', params: { roughness: 0.7 } },
+      { id: 'satin', label: 'Satin', params: { roughness: 0.42 }, texture: 'fine' },
+      { id: 'matte', label: 'Matte', params: { roughness: 0.62 }, texture: 'blasted' },
+      { id: 'textured', label: 'Textured (grained)', params: { roughness: 0.55 }, texture: 'grain' },
       { id: 'glossy', label: 'Glossy', params: { roughness: 0.18, clearcoat: 0.6, clearcoatRoughness: 0.1 } },
     ],
   },
@@ -115,7 +119,7 @@ export const MATERIALS = [
     label: 'Rubber',
     color: '#141414',
     params: { metalness: 0, roughness: 0.95 },
-    surfaces: [{ id: 'standard', label: 'Standard' }],
+    surfaces: [{ id: 'standard', label: 'Standard', texture: 'fine' }],
   },
 
   {
@@ -126,9 +130,9 @@ export const MATERIALS = [
     params: { metalness: 0, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.04 },
     surfaces: [
       { id: 'glossy', label: 'Glossy' },
-      { id: 'matte', label: 'Matte', params: { roughness: 0.62, clearcoat: 0 } },
+      { id: 'matte', label: 'Matte', params: { roughness: 0.62, clearcoat: 0 }, texture: 'fine' },
       { id: 'metallic', label: 'Metallic', params: { metalness: 0.55, roughness: 0.38, clearcoatRoughness: 0.03 } },
-      { id: 'powder', label: 'Powder coated', params: { roughness: 0.48, clearcoat: 0.15, clearcoatRoughness: 0.45 } },
+      { id: 'powder', label: 'Powder coated', params: { roughness: 0.48, clearcoat: 0.15, clearcoatRoughness: 0.45 }, texture: 'orange' },
     ],
   },
   {
@@ -150,7 +154,7 @@ export const MATERIALS = [
     params: { metalness: 0, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.05 },
     surfaces: [
       { id: 'glazed', label: 'Glazed' },
-      { id: 'unglazed', label: 'Unglazed', params: { roughness: 0.65, clearcoat: 0 } },
+      { id: 'unglazed', label: 'Unglazed', params: { roughness: 0.65, clearcoat: 0 }, texture: 'fine' },
     ],
   },
 ];
@@ -235,7 +239,14 @@ function surfaceLook(materialId, surfaceId) {
     color: surface.color ?? def.color,
     params: { ...def.params, ...surface.params },
     finish: surface.finish ?? 'none',
+    texture: surface.texture ?? 'none',
+    wear: def.group === 'metal' ? 0.1 : 0,
   };
+}
+
+/** Whether a material with a surface has a texture of its own (besides wear). */
+export function surfaceHasTexture(materialId, surfaceId) {
+  return surfaceLook(materialId, surfaceId).texture !== 'none';
 }
 
 /** Colour of a material with a surface in the library, e.g. black for anodised aluminium. */
@@ -272,13 +283,16 @@ const DEFAULT_FINISH_STRENGTH = 0.7;
  * kind of machining marks comes from the surface.
  */
 export function defaultTuning(materialId, surfaceId) {
-  const { params } = surfaceLook(materialId, surfaceId);
+  const { params, wear } = surfaceLook(materialId, surfaceId);
   return {
     roughness: params.roughness ?? 0.5,
     metalness: params.metalness ?? 0,
     clearcoat: params.clearcoat ?? 0,
     finishAxis: 'auto',
     finishStrength: DEFAULT_FINISH_STRENGTH,
+    textureDepth: 0.5,
+    textureScale: 1,
+    wear,
   };
 }
 
@@ -294,6 +308,9 @@ export function sanitizeTuning(materialId, surfaceId, saved) {
     clearcoat: clamp01(saved.clearcoat, base.clearcoat),
     finishAxis: FINISH_AXES[saved.finishAxis] ? saved.finishAxis : base.finishAxis,
     finishStrength: clamp01(saved.finishStrength, base.finishStrength),
+    textureDepth: clamp01(saved.textureDepth, base.textureDepth),
+    textureScale: Number.isFinite(saved.textureScale) ? Math.min(Math.max(saved.textureScale, 0.1), 10) : base.textureScale,
+    wear: clamp01(saved.wear, base.wear),
   };
 }
 
@@ -310,6 +327,16 @@ export function resolveLook(materialId, surfaceId, colorHex, tuning) {
   const look = surfaceLook(materialId, surfaceId);
   const tune = tuning || defaultTuning(materialId, surfaceId);
   const finish = look.finish !== 'none' && tune.finishStrength > 0 ? look.finish : 'none';
+  const textured = (look.texture !== 'none' && tune.textureDepth > 0) || tune.wear > 0;
+  const texture = textured
+    ? {
+        kind: tune.textureDepth > 0 ? look.texture : 'none',
+        wear: tune.wear,
+        depth: tune.textureDepth,
+        scale: tune.textureScale,
+        mapping: mappingOf(look.texture),
+      }
+    : null;
   return {
     color: colorHex,
     params: {
@@ -322,17 +349,52 @@ export function resolveLook(materialId, surfaceId, colorHex, tuning) {
     },
     finish,
     finishAxis: tune.finishAxis,
+    texture,
   };
+}
+
+/**
+ * How the surface coordinates of a part are laid out for a look: null when
+ * the part needs none, else { mapping, finish } where finish names the axis
+ * guess ('turned' circles around an axis, 'brushed' runs along one).
+ */
+export function surfaceLayout(look) {
+  if (!look) return null;
+  const mapping = look.texture?.mapping ?? (look.finish === 'turned' ? 'radial' : look.finish === 'brushed' ? 'linear' : null);
+  if (!mapping) return null;
+  return { mapping, finish: mapping === 'radial' ? 'turned' : mapping === 'linear' ? 'brushed' : 'none' };
 }
 
 /** Builds the three.js material for a part from its resolved look (see resolveLook). */
 export function createMaterial(part) {
   const look = part.look || resolveLook(part.materialId, null, part.colorHex);
-  return new THREE.MeshPhysicalMaterial({
+  const material = new THREE.MeshPhysicalMaterial({
     ...look.params,
     color: new THREE.Color(look.color),
     side: THREE.DoubleSide,
   });
+  material.userData.baseRoughness = look.params.roughness;
+  const maps = look.texture ? surfaceMaps(look.texture.kind, look.texture.wear) : null;
+  if (maps) {
+    // Own copies, so each material can have its own texture size; the image is shared.
+    const repeat = 1 / (TILE_MM * look.texture.scale);
+    const normalMap = maps.normal.clone();
+    const roughnessMap = maps.roughness.clone();
+    for (const map of [normalMap, roughnessMap]) map.repeat.set(repeat, repeat);
+    material.normalMap = normalMap;
+    material.roughnessMap = roughnessMap;
+    const strength = look.texture.kind === 'none' ? 1 : look.texture.depth * 2;
+    material.normalScale.set(strength, strength);
+    // The roughness map averages ROUGHNESS_MEAN, so the material's own value is scaled up to keep the mean.
+    material.roughness = look.params.roughness / ROUGHNESS_MEAN;
+    maps.users += 1;
+    material.addEventListener('dispose', () => {
+      maps.users -= 1;
+      normalMap.dispose();
+      roughnessMap.dispose();
+    });
+  }
+  return material;
 }
 
 // --- Machining marks ------------------------------------------------------------
@@ -368,56 +430,4 @@ export function finishFrame(finish, axisChoice, box) {
     }
   }
   return { axis: new THREE.Vector3().setComponent(axis, 1), center };
-}
-
-/**
- * Writes a tangent attribute that tells the anisotropic shading which way the
- * reflections stretch: across the machining marks. Works on any geometry with
- * normals in CAD coordinates (whole parts, clipped parts and section caps).
- */
-export function applyFinishTangents(geometry, finish, frame) {
-  const position = geometry.attributes.position;
-  const normal = geometry.attributes.normal;
-  if (!normal) return;
-  const count = position.count;
-  const tangents = new Float32Array(count * 4);
-  const p = new THREE.Vector3();
-  const n = new THREE.Vector3();
-  const groove = new THREE.Vector3();
-  const across = new THREE.Vector3();
-  const radial = new THREE.Vector3();
-  const fallback = new THREE.Vector3();
-
-  for (let i = 0; i < count; i += 1) {
-    n.fromBufferAttribute(normal, i).normalize();
-    if (finish === 'turned') {
-      // Marks run in circles around the axis.
-      p.fromBufferAttribute(position, i).sub(frame.center);
-      radial.copy(p).addScaledVector(frame.axis, -p.dot(frame.axis));
-      groove.crossVectors(frame.axis, radial);
-    } else {
-      // Marks run in straight lines along the axis, projected onto the surface.
-      groove.copy(frame.axis);
-    }
-    groove.addScaledVector(n, -groove.dot(n));
-    if (groove.lengthSq() < 1e-8) {
-      // The surface faces along the marks (or sits on the turning axis); any direction will do.
-      fallback.set(Math.abs(n.x) < 0.9 ? 1 : 0, Math.abs(n.x) < 0.9 ? 0 : 1, 0);
-      groove.copy(fallback).addScaledVector(n, -fallback.dot(n));
-    }
-    groove.normalize();
-    across.crossVectors(n, groove).normalize();
-    tangents[i * 4] = across.x;
-    tangents[i * 4 + 1] = across.y;
-    tangents[i * 4 + 2] = across.z;
-    tangents[i * 4 + 3] = 1;
-  }
-  // Reuse an existing attribute of the right size, so the graphics buffer is updated instead of leaked.
-  const existing = geometry.attributes.tangent;
-  if (existing && existing.count === count && existing.itemSize === 4 && existing.array instanceof Float32Array) {
-    existing.array.set(tangents);
-    existing.needsUpdate = true;
-  } else {
-    geometry.setAttribute('tangent', new THREE.BufferAttribute(tangents, 4));
-  }
 }

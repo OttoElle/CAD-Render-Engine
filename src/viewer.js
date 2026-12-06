@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CadControls } from './cad-controls.js';
-import { createMaterial, finishFrame, applyFinishTangents } from './materials.js';
+import { createMaterial, finishFrame, surfaceLayout } from './materials.js';
+import { mapSurface } from './surface-textures.js';
 import { buildEnvironmentTexture, getLightPreset, CUSTOM_SHADOW } from './environment.js';
 import { buildCap, buildCapOutline } from './section.js';
 import { buildOverlaps, createOverlapMaterial, overlapTolerance } from './overlap.js';
@@ -490,6 +491,7 @@ export class Viewer {
     for (const part of this.parts) {
       this._disposeCaps(part);
       this.modelRoot.remove(part.mesh);
+      if (part.baseGeometry && part.baseGeometry !== part.mesh.geometry) part.baseGeometry.dispose();
       part.mesh.geometry.dispose();
       part.mesh.material.dispose();
       if (part.edges) {
@@ -1015,20 +1017,32 @@ export class Viewer {
   }
 
   /**
-   * Gives a part with brushed or turned marks the tangents its anisotropic
-   * shading needs. Returns true if the marks changed, so caps need them too.
+   * Gives a part with a texture or machining marks the surface coordinates
+   * and tangents they need (see mapSurface). The part keeps its geometry from
+   * the file in `baseGeometry`. Returns true if the layout changed, so caps
+   * need it too.
    */
   _applyFinish(part) {
-    const finish = part.look?.finish ?? 'none';
-    const geometry = part.mesh.geometry;
-    part.finishFrame = finish === 'none' ? null : finishFrame(finish, part.look.finishAxis, geometry.boundingBox);
-    const key = part.finishFrame
-      ? `${finish}:${part.finishFrame.axis.toArray()}:${part.finishFrame.center.toArray()}`
+    if (!part.baseGeometry) part.baseGeometry = part.mesh.geometry;
+    const base = part.baseGeometry;
+    if (!base.boundingBox) base.computeBoundingBox();
+    const layout = surfaceLayout(part.look);
+    part.surfaceLayout = layout;
+    part.finishFrame = layout ? finishFrame(layout.finish, part.look.finishAxis, base.boundingBox) : null;
+    const key = layout
+      ? `${layout.mapping}:${part.finishFrame.axis.toArray()}:${part.finishFrame.center.toArray()}`
       : 'none';
-    if (geometry.userData.finishKey === key) return false;
-    geometry.userData.finishKey = key;
-    if (part.finishFrame) applyFinishTangents(geometry, finish, part.finishFrame);
+    if (part.surfaceKey === key) return false;
+    part.surfaceKey = key;
+    const old = part.mesh.geometry;
+    part.mesh.geometry = layout ? mapSurface(base, layout.mapping, part.finishFrame) : base;
+    if (old !== base && old !== part.mesh.geometry) old.dispose();
     return true;
+  }
+
+  /** Surface coordinates for a geometry made from a part, e.g. a cap; returns the geometry to use. */
+  mapPartSurface(part, geometry) {
+    return part.surfaceLayout ? mapSurface(geometry, part.surfaceLayout.mapping, part.finishFrame) : geometry;
   }
 
   // --- Section cuts -------------------------------------------------------------
@@ -1106,11 +1120,11 @@ export class Viewer {
       if (!part.mesh.geometry.boundingBox) part.mesh.geometry.computeBoundingBox();
       const partBox = part.mesh.geometry.boundingBox;
       for (const [index, plane] of planes.entries()) {
-        const geometry = buildCap(part.mesh.geometry, plane, offset);
+        let geometry = buildCap(part.mesh.geometry, plane, offset);
         if (!geometry) continue;
         if (part.mesh.visible && !part.removed) bySection.get(cutBy[index])?.push({ geometry, matrix: part.mesh.matrix, partId: part.id });
         if (hatched) applyHatchUv(geometry, plane, hatchSpacing(this.capStyle, this.modelBox, partBox), hatchAngleFor(this.capStyle, part.id));
-        else if (part.finishFrame && !part.capMaterial) applyFinishTangents(geometry, part.look.finish, part.finishFrame);
+        else if (part.surfaceLayout && !part.capMaterial) geometry = this.mapPartSurface(part, geometry);
         const cap = new THREE.Mesh(geometry, part.capMaterial || part.mesh.material);
         cap.castShadow = true;
         cap.raycast = () => {};

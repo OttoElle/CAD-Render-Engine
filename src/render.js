@@ -7,7 +7,6 @@ import { fovToFocalLength } from './viewer.js';
 import { renderEdgeOverlay } from './edge-overlay.js';
 import { boxSide, buildCap, buildCapOutline, clipGeometry } from './section.js';
 import { buildOverlaps, createOverlapMaterial, overlapTolerance } from './overlap.js';
-import { applyFinishTangents } from './materials.js';
 import {
   buildFloorGeometry,
   buildCoveGeometry,
@@ -64,8 +63,8 @@ function buildRenderScene(viewer, { transparent, backdrop, camera, width, height
 
     const geometry = clipGeometry(source, cutting);
     if (!geometry) continue;
-    // Brushed or turned marks need tangents on the new geometry as well.
-    const finish = part.finishFrame ? (target) => applyFinishTangents(target, part.look.finish, part.finishFrame) : null;
+    // Textures and machining marks need surface coordinates on the new geometry as well.
+    const finish = part.surfaceLayout ? (target) => viewer.mapPartSurface(part, target) : null;
     finish?.(geometry);
     const own = (mesh) => {
       mesh.userData.ownGeometry = true;
@@ -104,7 +103,7 @@ function buildRenderScene(viewer, { transparent, backdrop, camera, width, height
       if (band) own(new THREE.Mesh(band, outlineMaterial));
       if (!cap) continue;
       if (hatched) applyHatchUv(cap, plane, hatchSpacing(viewer.capStyle, viewer.modelBox, partBox), hatchAngleFor(viewer.capStyle, part.id));
-      else if (capMaterial === material) finish?.(cap);
+      else if (capMaterial === material && finish) cap = finish(cap);
       own(new THREE.Mesh(cap, capMaterial));
     }
   }

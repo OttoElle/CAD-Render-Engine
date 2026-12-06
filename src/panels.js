@@ -30,6 +30,7 @@ import {
   surfaceColor,
   defaultTuning,
   isDefaultTuning,
+  surfaceHasTexture,
 } from './materials.js';
 import { LIGHT_PRESETS, MAX_LIGHT_SIZE, getLightPreset, presetLights } from './environment.js';
 import { EXPLODE_DIRECTIONS, PART_EXPLODE_DIRECTIONS, partExplode, setPartExplode, hasExplode } from './explode.js';
@@ -894,7 +895,12 @@ function materialPanel(entry, { actions }) {
     entry.materialId = materialId;
     entry.surfaceId = getSurface(materialId, surfaceId).id;
     if (!keepColor) entry.colorHex = surfaceColor(materialId, entry.surfaceId);
-    entry.tuning = { ...defaultTuning(materialId, entry.surfaceId), finishAxis: tuning.finishAxis, finishStrength: tuning.finishStrength };
+    entry.tuning = {
+      ...defaultTuning(materialId, entry.surfaceId),
+      finishAxis: tuning.finishAxis,
+      finishStrength: tuning.finishStrength,
+      textureScale: tuning.textureScale,
+    };
     emit('materials');
   };
   const tune = (key, live = true) => (value) => {
@@ -963,6 +969,24 @@ function materialPanel(entry, { actions }) {
                 onchange: () => emit('materials'),
               }),
             ]
+          : null,
+      ]),
+      group('material-texture', 'Texture', [
+        surfaceHasTexture(entry.materialId, entry.surfaceId)
+          ? tuneSlider('Depth', 'textureDepth', 'How pronounced the grain or machining marks are; 0 % turns them off')
+          : null,
+        tuneSlider('Wear', 'wear', 'Fine scratches and handling marks'),
+        surfaceHasTexture(entry.materialId, entry.surfaceId) || tuning.wear > 0
+          ? slider('Size', {
+              min: 25,
+              max: 400,
+              step: 5,
+              value: Math.round(tuning.textureScale * 100),
+              unit: '%',
+              title: 'Scale of the texture on the part; 100 % is true to life',
+              oninput: (value) => tune('textureScale')(value / 100),
+              onchange: () => emit('materials'),
+            })
           : null,
       ]),
       group('material-parts', `Assigned parts (${entry.partIds.size})`, [

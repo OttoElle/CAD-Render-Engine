@@ -149,6 +149,10 @@ export function createCapMaterial(capStyle, partMaterial, partColor) {
   material.color.set(0xffffff);
   material.map = map;
   material.anisotropy = 0;
+  // Nor the part's texture, which needs its own surface coordinates.
+  material.normalMap = null;
+  material.roughnessMap = null;
+  material.roughness = partMaterial.userData.baseRoughness ?? partMaterial.roughness;
   material.emissive?.setScalar(0);
   material.side = THREE.DoubleSide;
   return material;
