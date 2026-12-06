@@ -60,6 +60,11 @@ Die Modelle verlassen den Rechner nicht, und es gibt kein Backend.
 - [x] **Schritt 21:** Freies Drehen wie in Onshape als Voreinstellung
   (Drehteller mit waagrechtem Horizont als Einstellung), Drehgeschwindigkeit
   passend zur Fenstergröße, sichtbarer Drehpunkt beim Ziehen
+- [x] **Schritt 22:** Oberflächen-Texturen wie bei Herstellerrenderings:
+  Drehriefen, Schleif- und Bürstspuren entlang der Bauteilachse, gestrahltes
+  Korn, Narbung, Orangenhaut, Kratzer und Gebrauchsspuren (Regler Wear),
+  dazu Beschriftungen als Text, Text auf einer Kreisbahn oder Logo
+  (gelasert, gedruckt, graviert oder erhaben)
 
 ## Ablauf
 
@@ -294,6 +299,9 @@ wohin das Mausrad zoomt.
 - `src/materials.js` enthält die Materialbibliothek und die Schliffbilder,
   `src/environment.js` erzeugt die Lichtvorlagen und Softboxen als
   HDR-Umgebung direkt im Code.
+- `src/surface-textures.js` erzeugt die Texturen (Normal- und Rauheits-Maps)
+  im Browser und legt Oberflächen-Koordinaten entlang der Bauteilachse an.
+- `src/markings.js` projiziert Beschriftungen (Text, Logos) auf die Bauteile.
 - `src/render.js` rendert das Endbild mit
   [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer)
   auf WebGPU in einer eigenen, unsichtbaren Zeichenfläche; `src/background.js`

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CadControls } from './cad-controls.js';
 import { createMaterial, finishFrame, surfaceLayout } from './materials.js';
 import { mapSurface } from './surface-textures.js';
+import { buildMarkingMesh, disposeMarkingMesh, usesPartLook as usesLook } from './markings.js';
 import { buildEnvironmentTexture, getLightPreset, CUSTOM_SHADOW } from './environment.js';
 import { buildCap, buildCapOutline } from './section.js';
 import { buildOverlaps, createOverlapMaterial, overlapTolerance } from './overlap.js';
@@ -490,6 +491,7 @@ export class Viewer {
   setParts(parts) {
     for (const part of this.parts) {
       this._disposeCaps(part);
+      this._disposeMarkings(part);
       this.modelRoot.remove(part.mesh);
       if (part.baseGeometry && part.baseGeometry !== part.mesh.geometry) part.baseGeometry.dispose();
       part.mesh.geometry.dispose();
@@ -1045,6 +1047,55 @@ export class Viewer {
     return part.surfaceLayout ? mapSurface(geometry, part.surfaceLayout.mapping, part.finishFrame) : geometry;
   }
 
+  // --- Markings -----------------------------------------------------------------
+
+  /**
+   * Shows text and logos on the parts (see markings.js). A marking is only
+   * rebuilt when it or its part's look changed, since projecting it onto the
+   * part takes a moment.
+   */
+  setMarkings(markings) {
+    this._markings = markings;
+    const wanted = new Map();
+    for (const marking of markings) {
+      const part = this.parts[marking.partId];
+      if (!marking.enabled || !part || part.removed || !marking.point) continue;
+      const key = JSON.stringify(marking) + (usesLook(marking) ? part.lookKey : '') + (part.surfaceKey ?? '');
+      wanted.set(marking.id, { marking, part, key });
+    }
+    for (const part of this.parts) {
+      part.markingMeshes = (part.markingMeshes || []).filter((mesh) => {
+        const want = wanted.get(mesh.userData.marking);
+        if (want && want.part === part && want.key === mesh.userData.key) {
+          wanted.delete(mesh.userData.marking);
+          return true;
+        }
+        part.mesh.remove(mesh);
+        disposeMarkingMesh(mesh);
+        return false;
+      });
+    }
+    for (const { marking, part, key } of wanted.values()) {
+      const mesh = buildMarkingMesh(marking, part, () => {
+        if (this._markings) this.setMarkings(this._markings);
+      });
+      if (!mesh) continue;
+      mesh.userData.key = key;
+      part.mesh.add(mesh);
+      part.markingMeshes.push(mesh);
+      this._applyClipping(part);
+    }
+    this.requestRender();
+  }
+
+  _disposeMarkings(part) {
+    for (const mesh of part.markingMeshes || []) {
+      part.mesh.remove(mesh);
+      disposeMarkingMesh(mesh);
+    }
+    part.markingMeshes = [];
+  }
+
   // --- Section cuts -------------------------------------------------------------
 
   /** The planes that cut the given part, in CAD coordinates. */
@@ -1080,7 +1131,8 @@ export class Viewer {
     const placed = new THREE.Matrix4().multiplyMatrices(matrix, part.mesh.matrix);
     part.worldPlanes = this.sectionPlanesFor(part).map((plane) => plane.clone().applyMatrix4(placed));
     const planes = part.worldPlanes.length > 0 ? part.worldPlanes : null;
-    for (const material of [part.mesh.material, part.edges?.material, part.capMaterial, part.outlineMaterial]) {
+    const markingMaterials = (part.markingMeshes || []).map((mesh) => mesh.material);
+    for (const material of [part.mesh.material, part.edges?.material, part.capMaterial, part.outlineMaterial, ...markingMaterials]) {
       if (!material) continue;
       material.clippingPlanes = planes;
       material.clipShadows = true;

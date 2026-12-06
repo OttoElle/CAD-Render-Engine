@@ -2190,3 +2190,12 @@ button.active {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+
+.marking-preview {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: repeating-conic-gradient(#e6e8ec 0% 25%, #f7f8fa 0% 50%) 50% / 10px 10px;
+  border: 1px solid var(--border, #dde1e6);
+}

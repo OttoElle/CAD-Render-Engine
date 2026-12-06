@@ -1,3 +1,4 @@
+import { sanitizeMarking } from './markings.js';
 import {
   state,
   newId,
@@ -316,6 +317,7 @@ function modelSnapshot() {
       uncut: [...uncut],
     })),
     sectionCap: { ...state.sectionCap },
+    markings: state.markings.map(({ id, ...marking }) => ({ ...marking })),
     hidden: state.parts.filter((part) => !part.mesh.visible).map((part) => part.id),
     removed: state.parts.filter((part) => part.removed).map((part) => part.id),
     addedFiles: state.addedFiles.map((entry) => ({ ...entry })),
@@ -441,6 +443,9 @@ export function applyModelData(record) {
       enabled: section.enabled !== false,
       uncut: new Set((section.uncut || []).filter(valid)),
     }));
+  state.markings = (Array.isArray(record.markings) ? record.markings : [])
+    .map((marking) => sanitizeMarking(marking, newId()))
+    .filter((marking) => marking && valid(marking.partId));
   state.sectionCap = mergeTyped(defaultSectionCap(), record.sectionCap);
   const cap = state.sectionCap;
   if (!['material', 'color'].includes(cap.mode)) cap.mode = 'material';

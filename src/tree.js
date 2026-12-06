@@ -154,7 +154,12 @@ export function renderTree(container, actions) {
       category: true,
       label: 'Materials',
       icon: 'palette',
-      actions: [addButton('Add material', [{ label: 'Material', run: () => actions.addMaterial() }])],
+      actions: [
+        addButton('Add material or marking', [
+          { label: 'Material', icon: 'palette', run: () => actions.addMaterial() },
+          { label: 'Marking', title: 'Text or a logo on a part', icon: 'pencil', run: actions.addMarking },
+        ]),
+      ],
       children: [
         {
           key: 'material:cad',
@@ -172,6 +177,19 @@ export function renderTree(container, actions) {
           warning: assignedCount(entry) === 0 ? 'No parts assigned yet' : null,
           hover: [...entry.partIds],
           actions: [more([remove('Delete material', () => actions.deleteMaterial(entry.id))])],
+        })),
+        ...state.markings.map((marking) => ({
+          key: `marking:${marking.id}`,
+          label: marking.name,
+          icon: 'pencil',
+          detail: marking.content === 'image' ? 'logo' : marking.text.slice(0, 14),
+          dimmed: !marking.enabled,
+          warning: marking.point ? null : 'Not placed yet: click the part where it goes',
+          hover: marking.partId !== null ? [marking.partId] : [],
+          actions: [
+            eye(marking.enabled, ['Hide', 'Show'], () => actions.toggleMarking(marking.id)),
+            more([remove('Delete marking', () => actions.deleteMarking(marking.id))]),
+          ],
         })),
       ],
     },

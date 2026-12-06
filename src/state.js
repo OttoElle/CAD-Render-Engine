@@ -152,6 +152,8 @@ export const state = {
    * flip, enabled, uncut:Set of part ids that stay whole }.
    */
   sections: [],
+  /** Text and logos on parts (see markings.js). */
+  markings: [],
   /** How cut faces look: `mode` 'material' (like the part) or 'color'. */
   sectionCap: defaultSectionCap(),
   /**
@@ -279,6 +281,7 @@ export function resetForModel(fileName, parts) {
   previousMaterial.clear();
   state.materials = [];
   state.sections = [];
+  state.markings = [];
   state.sectionCap = defaultSectionCap();
   state.explode = defaultExplode();
   state.upAxis = '+Z';

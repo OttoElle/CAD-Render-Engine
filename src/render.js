@@ -24,6 +24,30 @@ import { createCapMaterial, createOutlineMaterial, applyHatchUv, hatchAngleFor, 
 // Open Image Denoise model, shipped with the app so rendering works offline.
 const DENOISE_WEIGHTS_URL = `${import.meta.env.BASE_URL}oidn/rt_hdr_alb_nrm_small.tza`;
 
+/** The triangles of a non-indexed geometry that lie wholly on the kept side of all planes, or null. */
+function keepInside(geometry, planes) {
+  const keep = [];
+  const position = geometry.attributes.position;
+  const point = new THREE.Vector3();
+  for (let t = 0; t < position.count / 3; t += 1) {
+    let inside = true;
+    for (let c = 0; c < 3 && inside; c += 1) {
+      point.fromBufferAttribute(position, t * 3 + c);
+      inside = planes.every((plane) => plane.distanceToPoint(point) >= 0);
+    }
+    if (inside) keep.push(t);
+  }
+  if (keep.length === 0) return null;
+  const result = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(geometry.attributes)) {
+    const size = attribute.itemSize;
+    const array = new Float32Array(keep.length * 3 * size);
+    keep.forEach((t, k) => array.set(attribute.array.subarray(t * 3 * size, (t + 1) * 3 * size), k * 3 * size));
+    result.setAttribute(name, new THREE.BufferAttribute(array, size));
+  }
+  return result;
+}
+
 /**
  * Builds a clean copy of the viewer scene for the path tracer: visible parts
  * only, without edges, selection highlight or helper objects.
@@ -56,6 +80,16 @@ function buildRenderScene(viewer, { transparent, backdrop, camera, width, height
       root.add(mesh);
       return mesh;
     };
+    for (const marking of part.markingMeshes || []) {
+      const markingMaterial = marking.material.clone();
+      markingMaterial.clippingPlanes = null;
+      const geometry = cutting.length > 0 ? keepInside(marking.geometry, cutting) : marking.geometry;
+      if (!geometry) continue;
+      const mesh = add(new THREE.Mesh(geometry, markingMaterial));
+      // A marking lies on the part; it must not shade the surface under it.
+      mesh.visibleToShadowRays = false;
+      if (geometry !== marking.geometry) mesh.userData.ownGeometry = true;
+    }
     if (cutting.length === 0) {
       add(new THREE.Mesh(source, material));
       continue;

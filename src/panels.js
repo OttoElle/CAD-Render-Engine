@@ -35,6 +35,7 @@ import {
 import { LIGHT_PRESETS, MAX_LIGHT_SIZE, getLightPreset, presetLights } from './environment.js';
 import { EXPLODE_DIRECTIONS, PART_EXPLODE_DIRECTIONS, partExplode, setPartExplode, hasExplode } from './explode.js';
 import { HATCH_PATTERNS, hatchSpacing } from './hatch.js';
+import { MARKING_STYLES, MARKING_FONTS } from './markings.js';
 import { FILE_FORMATS, videoSupported } from './export.js';
 import { ADJUSTMENTS, isNeutral } from './adjust.js';
 import { shortcutLabel } from './shortcuts.js';
@@ -1036,6 +1037,116 @@ function materialPanel(entry, { actions }) {
   };
 }
 
+// --- Markings ---------------------------------------------------------------------
+
+function markingPanel(marking, { viewer, actions }) {
+  const set = (key, live = false) => (value) => {
+    marking[key] = value;
+    emit(live ? 'markings:live' : 'markings');
+  };
+  const part = marking.partId !== null ? state.parts[marking.partId] : null;
+  const placing = actions.isPlacingMarking(marking);
+  const box = part?.mesh.geometry.boundingBox;
+  const partSize = box ? box.max.distanceTo(box.min) : 100;
+  const colored = marking.style === 'laser' || marking.style === 'print';
+  const imageInput = h('input', {
+    type: 'file',
+    accept: 'image/png,image/jpeg,image/svg+xml,image/webp',
+    hidden: true,
+    onchange: (event) => {
+      const file = event.target.files[0];
+      if (file) actions.loadMarkingImage(marking, file);
+    },
+  });
+
+  return {
+    title: marking.name,
+    icon: 'pencil',
+    body: [
+      textField('Name', marking.name, (value) => {
+        marking.name = value || 'Marking';
+        emit('markings:live');
+      }),
+      segmented(
+        'Shows',
+        [
+          ['text', 'Text'],
+          ['image', 'Logo'],
+        ],
+        marking.content,
+        set('content'),
+      ),
+      marking.content === 'text'
+        ? [
+            textField('Text', marking.text, set('text', true)),
+            field('Font', selectControl(Object.entries(MARKING_FONTS).map(([id, font]) => [id, font.label]), marking.font, set('font'))),
+          ]
+        : field(
+            'Image',
+            h(
+              'div',
+              { class: 'button-row' },
+              imageInput,
+              marking.image ? h('img', { class: 'marking-preview', src: marking.image, alt: '' }) : null,
+              h('button', { onclick: () => imageInput.click(), title: 'PNG, JPG or SVG; transparent areas stay free' }, icon('upload', 15), marking.image ? 'Replace' : 'Choose image'),
+            ),
+          ),
+      field(
+        'Style',
+        selectControl(Object.entries(MARKING_STYLES).map(([id, style]) => [id, style.label]), marking.style, (value) => {
+          // A colour that was the old style's default follows the new style.
+          const oldDefault = MARKING_STYLES[marking.style].color;
+          if (MARKING_STYLES[value].color && (!oldDefault || marking.color === oldDefault)) marking.color = MARKING_STYLES[value].color;
+          set('style')(value);
+        }),
+      ),
+      colored && !(marking.content === 'image' && marking.style === 'print')
+        ? field('Colour', h('input', { type: 'color', value: marking.color, oninput: (event) => set('color', true)(event.target.value) }))
+        : null,
+      slider('Height', {
+        min: 0.5,
+        max: Math.max(5, Math.round(partSize / 2)),
+        step: 0.1,
+        value: marking.height,
+        unit: 'mm',
+        limit: false,
+        title: 'Height of the letters or the logo',
+        oninput: set('height', true),
+        onchange: () => emit('markings'),
+      }),
+      slider('Rotation', {
+        min: -180,
+        max: 180,
+        value: marking.rotation,
+        unit: '°',
+        oninput: set('rotation', true),
+        onchange: () => emit('markings'),
+      }),
+      marking.content === 'text'
+        ? toggle('Follow the circle', marking.arc, set('arc'), 'On a face around the part axis, the text runs along the circle through the spot you clicked')
+        : null,
+      field(
+        'Position',
+        h(
+          'button',
+          {
+            class: placing ? 'primary' : '',
+            onclick: () => {
+              actions.placeMarking(marking);
+              emit('markings:live');
+            },
+            title: 'Then click the spot on the part where the marking goes',
+          },
+          icon('target', 15),
+          placing ? 'Click the part …' : marking.point ? 'Place again' : 'Place on part',
+        ),
+        part ? part.label : 'not placed yet',
+      ),
+    ],
+    footer: [deleteButton('Delete', () => actions.deleteMarking(marking.id))],
+  };
+}
+
 // --- Scene ------------------------------------------------------------------------
 
 function scenePanel(which, { actions }) {
@@ -1996,6 +2107,9 @@ export function renderPanel(container, context) {
   else if (kind === 'material') {
     const entry = state.materials.find((item) => item.id === id);
     panel = entry ? materialPanel(entry, context) : null;
+  } else if (kind === 'marking') {
+    const marking = state.markings.find((item) => item.id === id);
+    panel = marking ? markingPanel(marking, context) : null;
   } else if (key === 'scene:background') panel = scenePanel('background', context);
   else if (key === 'scene:floor') panel = state.scene.floor !== 'none' ? scenePanel('floor', context) : null;
   else if (key === 'camera:dof') panel = state.camera.dof ? depthOfFieldPanel(context) : null;

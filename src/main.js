@@ -1,3 +1,4 @@
+import { defaultMarking, readMarkingImage } from './markings.js';
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { Viewer } from './viewer.js';
 import { drawGuides, loadGuides, saveGuides, GUIDE_TYPES } from './guides.js';
@@ -113,6 +114,8 @@ let panelLive = null;
 let projectToken = 0;
 /** While true, the next click on the model sets the focus point for the depth of field. */
 let pickingFocus = false;
+/** The marking waiting for a click on the part where it goes, or null. */
+let placingMarking = null;
 /** Softbox that the next click on the model places, so that its reflection lands on the clicked point. */
 let pickingHighlight = null;
 /** Part highlighted by a click in the viewport, kept while the pointer leaves the tree. */
@@ -503,6 +506,20 @@ function updateFocusMarker() {
   const ndc = focusPoint().project(viewer.camera);
   focusMarkerEl.style.left = `${((ndc.x + 1) / 2) * viewer.canvas.clientWidth}px`;
   focusMarkerEl.style.top = `${((1 - ndc.y) / 2) * viewer.canvas.clientHeight}px`;
+}
+
+function setPlacingMarking(marking) {
+  placingMarking = marking;
+  if (marking) {
+    pickingFocus = false;
+    pickingHighlight = null;
+    setStatus('Click the spot on the part where the marking goes.', { timeout: 6000 });
+  }
+  viewer.canvas.classList.toggle('picking', marking !== null || pickingFocus || pickingHighlight !== null);
+}
+
+function applyMarkings() {
+  viewer.setMarkings(state.markings);
 }
 
 function setPickingFocus(value) {
@@ -1779,6 +1796,39 @@ const actions = {
       state.sections = state.sections.filter((item) => item.id !== id);
     }),
   deleteMaterial: (id) => deleteFromTree(`material:${id}`, 'materials', () => removeMaterial(id)),
+  addMarking: () => {
+    if (state.parts.length === 0) return;
+    pendingSnapshot = snapshotProject();
+    const names = state.markings.map((item) => item.name);
+    let number = state.markings.length + 1;
+    while (names.includes(`Marking ${number}`)) number += 1;
+    const marking = { ...defaultMarking(newId()), name: `Marking ${number}` };
+    state.markings.push(marking);
+    select(`marking:${marking.id}`);
+    setPlacingMarking(marking);
+  },
+  deleteMarking: (id) =>
+    deleteFromTree(`marking:${id}`, 'markings', () => {
+      if (placingMarking?.id === id) setPlacingMarking(null);
+      state.markings = state.markings.filter((item) => item.id !== id);
+    }),
+  toggleMarking: (id) => {
+    const marking = state.markings.find((item) => item.id === id);
+    if (!marking) return;
+    marking.enabled = !marking.enabled;
+    emit('markings');
+  },
+  placeMarking: (marking) => setPlacingMarking(placingMarking === marking ? null : marking),
+  isPlacingMarking: (marking) => placingMarking === marking,
+  loadMarkingImage: async (marking, file) => {
+    try {
+      marking.image = await readMarkingImage(file);
+      marking.content = 'image';
+      emit('markings');
+    } catch {
+      setStatus('This image could not be read. PNG, JPG and SVG files work.', { error: true, timeout: 5000 });
+    }
+  },
   deleteLight: (id) =>
     deleteFromTree(`light:${id}`, 'lighting', () => {
       state.lighting.lights = state.lighting.lights.filter((item) => item.id !== id);
@@ -1846,6 +1896,7 @@ function refresh(what) {
     clickHighlight = [];
     if (pickingFocus && state.selected !== 'camera:dof') setPickingFocus(false);
     if (pickingHighlight && state.selected !== `light:${pickingHighlight.id}`) setPickingHighlight(null);
+    if (placingMarking && state.selected !== `marking:${placingMarking.id}`) setPlacingMarking(null);
     const [kind, idText] = state.selected.split(':');
     if (kind !== 'part') state.selectedParts = new Set();
     else if (!state.selectedParts.has(Number(idText))) state.selectedParts = new Set([Number(idText)]);
@@ -1863,6 +1914,7 @@ function refresh(what) {
   if (area === 'model' || area === 'explode' || area === 'geometry') applyExplode();
   if (area === 'model' || area === 'scene' || area === 'lighting') applySceneAndLighting();
   if (area === 'model' || area === 'sections' || what === 'selection') applySections();
+  if (['model', 'markings', 'materials', 'geometry'].includes(area)) applyMarkings();
   if (!live) viewer.setHighlight(selectionHighlight());
 
   scheduleSave();
@@ -1900,6 +1952,19 @@ viewer.onPartHover = (partId) => {
 };
 
 viewer.onPartClick = (partId, point, normal, event) => {
+  if (placingMarking) {
+    if (partId === null || !point || !normal) return;
+    const part = state.parts[partId];
+    part.mesh.updateMatrixWorld();
+    const inverse = part.mesh.matrixWorld.clone().invert();
+    placingMarking.partId = partId;
+    placingMarking.point = point.clone().applyMatrix4(inverse).toArray();
+    placingMarking.normal = normal.clone().transformDirection(inverse).toArray();
+    setPlacingMarking(null);
+    setStatus('');
+    emit('markings');
+    return;
+  }
   if (pickingHighlight) {
     if (!point) return;
     placeHighlight(pickingHighlight, point, normal);
@@ -2145,6 +2210,7 @@ window.addEventListener('keydown', (event) => {
   if (shortcut === 'move' && state.selected.startsWith('part:')) toggleGizmo();
   if (event.key === 'Escape') {
     if (pickingFocus) actions.pickFocus();
+    if (placingMarking) setPlacingMarking(null);
     if (pickingHighlight) actions.pickHighlight(pickingHighlight);
     clickHighlight = [];
     viewer.setHighlight(selectionHighlight());
