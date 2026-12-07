@@ -290,6 +290,7 @@ export function defaultTuning(materialId, surfaceId) {
     clearcoat: params.clearcoat ?? 0,
     finishAxis: 'auto',
     finishStrength: DEFAULT_FINISH_STRENGTH,
+    textureOn: true,
     textureDepth: 0.5,
     textureScale: 1,
     wear,
@@ -308,6 +309,7 @@ export function sanitizeTuning(materialId, surfaceId, saved) {
     clearcoat: clamp01(saved.clearcoat, base.clearcoat),
     finishAxis: FINISH_AXES[saved.finishAxis] ? saved.finishAxis : base.finishAxis,
     finishStrength: clamp01(saved.finishStrength, base.finishStrength),
+    textureOn: saved.textureOn !== false,
     textureDepth: clamp01(saved.textureDepth, base.textureDepth),
     textureScale: Number.isFinite(saved.textureScale) ? Math.min(Math.max(saved.textureScale, 0.1), 10) : base.textureScale,
     wear: clamp01(saved.wear, base.wear),
@@ -327,7 +329,7 @@ export function resolveLook(materialId, surfaceId, colorHex, tuning) {
   const look = surfaceLook(materialId, surfaceId);
   const tune = tuning || defaultTuning(materialId, surfaceId);
   const finish = look.finish !== 'none' && tune.finishStrength > 0 ? look.finish : 'none';
-  const textured = (look.texture !== 'none' && tune.textureDepth > 0) || tune.wear > 0;
+  const textured = tune.textureOn !== false && ((look.texture !== 'none' && tune.textureDepth > 0) || tune.wear > 0);
   const texture = textured
     ? {
         kind: tune.textureDepth > 0 ? look.texture : 'none',

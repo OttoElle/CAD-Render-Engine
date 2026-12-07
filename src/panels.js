@@ -901,6 +901,7 @@ function materialPanel(entry, { actions }) {
       finishAxis: tuning.finishAxis,
       finishStrength: tuning.finishStrength,
       textureScale: tuning.textureScale,
+      textureOn: tuning.textureOn,
     };
     emit('materials');
   };
@@ -973,22 +974,27 @@ function materialPanel(entry, { actions }) {
           : null,
       ]),
       group('material-texture', 'Texture', [
-        surfaceHasTexture(entry.materialId, entry.surfaceId)
-          ? tuneSlider('Depth', 'textureDepth', 'How pronounced the grain or machining marks are; 0 % turns them off')
-          : null,
-        tuneSlider('Wear', 'wear', 'Fine scratches and handling marks'),
-        surfaceHasTexture(entry.materialId, entry.surfaceId) || tuning.wear > 0
-          ? slider('Size', {
-              min: 25,
-              max: 400,
-              step: 5,
-              value: Math.round(tuning.textureScale * 100),
-              unit: '%',
-              title: 'Scale of the texture on the part; 100 % is true to life',
-              oninput: (value) => tune('textureScale')(value / 100),
-              onchange: () => emit('materials'),
-            })
-          : null,
+        toggle('Texture and wear', tuning.textureOn !== false, tune('textureOn', false), 'Off shows the surface smooth, without grain, marks or scratches'),
+        tuning.textureOn === false
+          ? null
+          : [
+            surfaceHasTexture(entry.materialId, entry.surfaceId)
+              ? tuneSlider('Depth', 'textureDepth', 'How pronounced the grain or machining marks are; 0 % turns them off')
+              : null,
+            tuneSlider('Wear', 'wear', 'Fine scratches and handling marks'),
+            surfaceHasTexture(entry.materialId, entry.surfaceId) || tuning.wear > 0
+              ? slider('Size', {
+                  min: 25,
+                  max: 400,
+                  step: 5,
+                  value: Math.round(tuning.textureScale * 100),
+                  unit: '%',
+                  title: 'Scale of the texture on the part; 100 % is true to life',
+                  oninput: (value) => tune('textureScale')(value / 100),
+                  onchange: () => emit('materials'),
+                })
+              : null,
+            ]
       ]),
       group('material-parts', `Assigned parts (${entry.partIds.size})`, [
         h('p', { class: 'hint' }, 'Click parts in the viewport to add or remove them.'),
