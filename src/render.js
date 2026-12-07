@@ -362,7 +362,15 @@ async function requestDevice(kind) {
         : 'No graphics card with WebGPU was found.',
     );
   }
-  const device = await adapter.requestDevice({ requiredFeatures: [...adapter.features] });
+  // WebGPU hands out small default limits (128 MB per storage buffer) unless
+  // asked for more. The path tracer keeps all vertices of the scene in one
+  // buffer, so a bigger assembly needs what the graphics card really offers;
+  // with the defaults the buffer is refused and no sample ever finishes.
+  const requiredLimits = {};
+  for (const name of ['maxStorageBufferBindingSize', 'maxBufferSize', 'maxStorageBuffersPerShaderStage', 'maxTextureArrayLayers']) {
+    if (adapter.limits[name] !== undefined) requiredLimits[name] = adapter.limits[name];
+  }
+  const device = await adapter.requestDevice({ requiredFeatures: [...adapter.features], requiredLimits });
 
   const info = adapter.info || {};
   const software = Boolean(info.isFallbackAdapter ?? adapter.isFallbackAdapter);
@@ -502,6 +510,22 @@ export async function startRender(viewer, options) {
       ),
     );
   };
+
+  // A buffer the graphics card refuses does not throw; the path tracer would
+  // just never finish a sample. Stop with a message instead.
+  device.addEventListener('uncapturederror', (event) => {
+    const error = event.error;
+    console.error('WebGPU error during rendering:', error?.message || error);
+    const tooBig =
+      error instanceof GPUOutOfMemoryError || /larger than the maximum|exceeds|too large|out of memory/i.test(error?.message || '');
+    if (!tooBig) return;
+    fail(
+      new Error(
+        'The model is too large for the memory of this graphics card. ' +
+          'Hiding small parts or rendering on a card with more memory can help.',
+      ),
+    );
+  });
 
   // If the denoiser cannot run (for example its model fails to load), keep the raw image.
   denoiser?.addEventListener('error', (event) => {
